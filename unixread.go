@@ -7,6 +7,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,7 +88,100 @@ func readLinux() Facts {
 	}
 	f.Encrypted = encrypted()
 	f.Software = packages()
+	f.Ports, f.Drives, f.Gateway = ports(), drives(f.Shape == "virtual"), gateway()
+	f.Height = rackUnits()
 	return f
+}
+
+// rackUnits needs root, so the installer asks for it and writes it in the settings.
+func rackUnits() int {
+	b, err := os.ReadFile(at("/sys/firmware/dmi/tables/DMI"))
+	if err != nil {
+		return 0
+	}
+	_, _, n := smbiosTable(b)
+	return n
+}
+
+// ports lists the cards that stand on real hardware, or on what a virtual machine
+// takes for it. Bridges, tunnels and containers have no "device".
+func ports() []Port {
+	out := []Port{}
+	cards, _ := os.ReadDir(at("/sys/class/net"))
+	for _, c := range cards {
+		dir := "/sys/class/net/" + c.Name()
+		if !exists(dir+"/device") || exists(dir+"/device/physfn") { // the second: a slice of a card
+			continue
+		}
+		p := Port{Name: c.Name(), Up: text(dir+"/operstate") == "up", MAC: text(dir + "/address")}
+		if own := text(dir + "/bonding_slave/perm_hwaddr"); own != "" { // in a group, all show the same one
+			p.MAC = own
+		}
+		if n, err := strconv.Atoi(text(dir + "/speed")); err == nil && n > 0 && p.Up {
+			p.Speed = n
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// drives lists the disks that stay in the machine: no USB keys, no CDs.
+func drives(virtual bool) []Drive {
+	out := []Drive{}
+	disks, _ := os.ReadDir(at("/sys/block"))
+	for _, d := range disks {
+		name, dir := d.Name(), "/sys/block/"+d.Name()
+		where, _ := filepath.EvalSymlinks(at(dir))
+		if !exists(dir+"/device") || text(dir+"/removable") == "1" || text(dir+"/hidden") == "1" || strings.Contains(where, "/usb") ||
+			strings.HasPrefix(name, "sr") || strings.HasPrefix(name, "fd") || strings.Contains(name, "boot") || strings.Contains(name, "rpmb") {
+			continue
+		}
+		n, _ := strconv.ParseUint(text(dir+"/size"), 10, 64)
+		if n == 0 {
+			continue
+		}
+		v := Drive{Model: text(dir + "/device/model"), Size: n * 512} // always 512 here, whatever the disk does
+		if maker := text(dir + "/device/vendor"); maker != "" && maker != "ATA" && !strings.HasPrefix(maker, "0x") {
+			v.Model = strings.TrimSpace(maker + " " + v.Model)
+		}
+		switch {
+		case strings.HasPrefix(name, "nvme"):
+			v.Kind = "nvme"
+		case virtual: // they all say that they turn
+		case text(dir+"/queue/rotational") == "1":
+			v.Kind = "hdd"
+		case text(dir+"/queue/rotational") == "0":
+			v.Kind = "ssd"
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// gateway finds the card of the router: its address in the table of roads, then
+// its card in the list of neighbours that the system already knows.
+func gateway() string {
+	ip, best := "", uint64(1<<32)
+	lines("/proc/net/route", func(l string) {
+		w := strings.Fields(l)
+		if len(w) < 8 || w[1] != "00000000" || w[7] != "00000000" {
+			return
+		}
+		n, err := strconv.ParseUint(w[2], 16, 32)
+		cost, bad := strconv.ParseUint(w[6], 10, 32)
+		if err != nil || bad != nil || n == 0 || cost >= best {
+			return
+		}
+		b := binary.NativeEndian.AppendUint32(nil, uint32(n)) // #nosec G115 -- read as 32 bits
+		ip, best = net.IP(b).String(), cost
+	})
+	found := ""
+	lines("/proc/net/arp", func(l string) {
+		if w := strings.Fields(l); len(w) > 3 && w[0] == ip && w[3] != "00:00:00:00:00:00" {
+			found = w[3]
+		}
+	})
+	return found
 }
 
 // encrypted looks at what the folder "/" stands on. nil: it can't be told.

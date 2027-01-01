@@ -78,6 +78,12 @@ func TestMac(t *testing.T) {
 	if want := []Package{{Name: "Safari", Version: "18.2", Publisher: "Apple"}, {Name: "Slack", Version: "4.41"}}; !slices.Equal(f.Software, want) {
 		t.Errorf("a program in somebody's own folder stays there: %+v", f.Software)
 	}
+	if want := []Port{{Name: "Ethernet", MAC: "a4:83:e7:00:00:01"}, {Name: "Wi-Fi", Up: true, MAC: "a4:83:e7:00:00:02"}}; !slices.Equal(f.Ports, want) {
+		t.Errorf("ports: %+v", f.Ports)
+	}
+	if want := []Drive{{Model: "APPLE SSD AP0512Z", Size: 500277792768, Kind: "nvme"}}; !slices.Equal(f.Drives, want) {
+		t.Errorf("drives: %+v", f.Drives)
+	}
 	if profile([]byte("?"), &f) != "" {
 		t.Error("nonsense")
 	}
@@ -111,7 +117,7 @@ func TestSMBIOS(t *testing.T) {
 	bare := []byte{2, 4, 0, 0, 0, 0} // without strings: two zeros
 	chassis := append([]byte{3, 6, 0, 0, 1, 0x80 | 10}, "Dell\x00\x00"...)
 	full := table(system, bare, chassis, []byte{127, 4, 0, 0, 0, 0})
-	if serial, n := smbios(full); serial != "ABC1234" || n != 10 {
+	if serial, n, _ := smbios(full); serial != "ABC1234" || n != 10 {
 		t.Errorf("%q %d", serial, n)
 	}
 	for i := range full { // a broken table never stops the agent
@@ -149,11 +155,14 @@ func conf(t *testing.T, s string) string {
 }
 
 func TestConfig(t *testing.T) {
-	c, err := readConfig(conf(t, "\ufeff# mine\napi = https://api.example.com/\nkey = cmk_x\nowner = ana@example.com\ntags = paris, finance\nserial = ABC1234\noff = software, addresses\n"))
+	c, err := readConfig(conf(t, "\ufeff# mine\napi = https://api.example.com/\nkey = cmk_x\nowner = ana@example.com\ntags = paris, finance\nserial = ABC1234\nheight = 2\noff = software, addresses\n"))
 	if err != nil || c.API != "https://api.example.com" || c.Key != "cmk_x" || c.Owner != "ana@example.com" || len(c.Tags) != 2 || c.checkAPI() != nil {
 		t.Fatalf("%+v %v", c, err)
 	}
 	f := collect(c)
+	if c.Height != 2 || f.Gateway != "" || slices.ContainsFunc(f.Ports, func(p Port) bool { return p.MAC != "" }) {
+		t.Errorf("no address, in any place: %+v", f)
+	}
 	if f.Software != nil || f.Addresses != nil || f.MACs != nil || f.Serial != "ABC1234" || f.Owner != "ana@example.com" {
 		t.Errorf("what is off stays here: %+v", f)
 	}
@@ -161,7 +170,7 @@ func TestConfig(t *testing.T) {
 	if collect(c).Serial != "" {
 		t.Error("serial is off")
 	}
-	for _, bad := range []string{"api", "colour = blue", "off = everything"} {
+	for _, bad := range []string{"api", "colour = blue", "height = tall", "height = 90", "off = everything"} {
 		if _, err := readConfig(conf(t, bad)); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}

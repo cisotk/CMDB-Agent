@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -17,6 +18,7 @@ type Config struct {
 	Owner  string   // who uses the machine, or answers for it
 	Tags   []string // your own words
 	Serial string   // Linux: only root can read it, so the installer writes it here
+	Height int      // same, in units of a rack
 	Off    []string // parts never sent
 }
 
@@ -58,6 +60,10 @@ func readConfig(path string) (Config, error) {
 			c.Tags = list(v)
 		case k == "serial":
 			c.Serial = v
+		case k == "height":
+			if c.Height, err = strconv.Atoi(v); err != nil || c.Height < 0 || c.Height > 60 {
+				return c, fmt.Errorf("%s line %d: height is a number of rack units", path, n)
+			}
 		case k == "off":
 			c.Off = list(v)
 			for _, p := range c.Off {

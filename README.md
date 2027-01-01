@@ -31,10 +31,16 @@ go run . --show
 | Processor, memory, size of the main disk | `/proc` | system calls | `sysctl`, system calls |
 | Is the main disk encrypted? | LUKS, in `/sys/dev/block` | not read: it would need an administrator | `fdesetup status` |
 | Addresses of the network cards | the system | the system | the system |
+| Real network cards: name, speed, plugged in or not | `/sys/class/net` | system call | `system_profiler`, without the speed |
+| Disks inside the computer: model, size, kind | `/sys/block` | system calls | `system_profiler` |
+| Servers only: height in a rack | SMBIOS table | SMBIOS table | no |
+| Servers only: the network card of their router | `/proc/net` | system calls | no |
 | Installed programs and versions | dpkg, apk or `rpm -qa` | registry | `system_profiler`, only `/Applications` |
 | Owner and tags | only what you wrote in the settings | same | same |
 
 **It never reads or sends** user names, passwords, files, documents, browsing, log files, running programs, command lines or location. It never looks at what people do.
+
+The router is only sent for servers, so that CISOTK can draw what each one stands on. For somebody's laptop or desktop it is left out: the router of a home would say where that home is.
 
 It doesn't scan the network. To map who talks to whom, use the [Atlas agent](https://github.com/cisotk/Atlas-Agent). A server can have both: the CMDB sees that they speak of the same machine.
 
@@ -76,7 +82,7 @@ The installers ask nothing, so Intune, Jamf, Group Policy, Ansible or a golden i
 | --- | --- | --- |
 | `--owner ana@example.com` | `-Owner` | who uses this computer, or answers for it |
 | `--tags "paris, finance"` | `-Tags` | your own words |
-| `--off "software"` | `-Off` | never sent: `software`, `addresses`, `serial` |
+| `--off "software"` | `-Off` | never sent: `software`, `addresses` (with the router), `serial` |
 | `--remove` | `-Remove` | remove the agent and its files |
 
 ## Settings
@@ -93,7 +99,7 @@ off = software
 
 Changes count from the next report. An owner you write in CISOTK wins over the one in this file.
 
-On Linux only root can read the serial number. The installer writes it in this file as `serial = ...`, so that the agent doesn't need to be root. Use `--off serial` if you don't want to send it.
+On Linux only root can read the serial number. The installer writes it in this file as `serial = ...`, so that the agent doesn't need to be root. Use `--off serial` if you don't want to send it. The same goes for `height = 2`, the height of a server in a rack.
 
 **Behind a proxy:** on Linux, see the comment in [`cisotk-cmdb.service`](packaging/cisotk-cmdb.service). On Windows, set the system variable `HTTPS_PROXY`. On macOS, add it to [`com.cisotk.cmdb.plist`](packaging/com.cisotk.cmdb.plist) as `EnvironmentVariables`.
 
@@ -133,7 +139,7 @@ gh attestation verify cmdb-agent-linux-amd64.tar.gz --repo cisotk/CMDB-Agent
 | `client.go` | The two calls to CISOTK, and its possible answers |
 | `config.go` | The settings file |
 | `unixread.go`, `read_linux.go` | Reading Linux |
-| `read_windows.go`, `winname.go`, `smbios.go` | Reading Windows |
+| `read_windows.go`, `wintables.go`, `winname.go`, `smbios.go` | Reading Windows |
 | `read_darwin.go`, `mac.go` | Reading macOS |
 | `main.go` | The start |
 | `packaging/` | Installers, and `build.sh`, which makes the release files |

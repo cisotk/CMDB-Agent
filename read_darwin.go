@@ -15,7 +15,7 @@ const (
 
 var mac = sync.OnceValues(func() (Facts, string) {
 	f := Facts{}
-	id := profile(run("/usr/sbin/system_profiler", "-json", "SPHardwareDataType", "SPApplicationsDataType"), &f)
+	id := profile(run("/usr/sbin/system_profiler", "-json", "SPHardwareDataType", "SPApplicationsDataType", "SPNetworkDataType", "SPNVMeDataType"), &f)
 	return f, id
 })
 

@@ -23,6 +23,20 @@ func profile(raw []byte, f *Facts) (id string) {
 			Path    string `json:"path"`
 			From    string `json:"obtained_from"`
 		} `json:"SPApplicationsDataType"`
+		Cards []struct {
+			Name     string   `json:"_name"`
+			Hardware string   `json:"hardware"`
+			IPs      []string `json:"ip_address"`
+			Ethernet struct {
+				MAC string `json:"MAC Address"`
+			} `json:"Ethernet"`
+		} `json:"SPNetworkDataType"`
+		NVMe []struct {
+			Drives []struct {
+				Model string `json:"device_model"`
+				Size  uint64 `json:"size_in_bytes"`
+			} `json:"_items"`
+		} `json:"SPNVMeDataType"`
 	}
 	if json.Unmarshal(raw, &x) != nil {
 		return ""
@@ -47,6 +61,16 @@ func profile(raw []byte, f *Facts) (id string) {
 				w.Publisher = "Apple"
 			}
 			f.Software = append(f.Software, w)
+		}
+	}
+	for _, c := range x.Cards {
+		if c.Hardware == "Ethernet" || c.Hardware == "AirPort" { // the others are VPNs
+			f.Ports = append(f.Ports, Port{Name: c.Name, Up: len(c.IPs) > 0, MAC: c.Ethernet.MAC})
+		}
+	}
+	for _, n := range x.NVMe {
+		for _, d := range n.Drives {
+			f.Drives = append(f.Drives, Drive{Model: strings.TrimSpace(d.Model), Size: d.Size, Kind: "nvme"})
 		}
 	}
 	return id

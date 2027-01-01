@@ -102,6 +102,14 @@ if [ -n "$API" ]; then
   chgrp "$GROUP" "$CONF"
   chmod 0640 "$CONF"
 fi
+# The same for the height in a rack. Also when an older agent is updated.
+if [ "$OS" = Linux ] && ! grep -q '^height' "$CONF"; then
+  H=$("$BIN" --height 2>/dev/null || true)
+  case $H in
+    '' | 0 | *[!0-9]*) ;;
+    *) echo "height = $H" >>"$CONF" ;;
+  esac
+fi
 if [ "$OS" = Linux ]; then
   install -m 0644 packaging/cisotk-cmdb.service packaging/cisotk-cmdb.timer /etc/systemd/system/
   systemctl daemon-reload

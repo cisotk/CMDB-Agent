@@ -53,7 +53,7 @@ if [ -n "$REMOVE" ]; then
 fi
 
 if [ ! -f "$CONF" ]; then
-  [ -n "$API" ] && [ -n "$KEY" ] || die "--api and --key are needed: copy the command from the CMDB page in CISOTK"
+  if [ -z "$API" ] || [ -z "$KEY" ]; then die "--api and --key are needed: copy the command from the CMDB page in CISOTK"; fi
 fi
 
 # 1. The program: the one next to this script, or built here, or the release.

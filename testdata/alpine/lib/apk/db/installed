@@ -1,0 +1,9 @@
+P:nginx
+V:1.26.2-r0
+
+P:pcre2
+V:10.43-r0
+
+P:curl
+V:8.9.1-r1
+

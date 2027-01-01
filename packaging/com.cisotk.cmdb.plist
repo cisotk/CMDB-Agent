@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.cisotk.cmdb</string>
+  <key>ProgramArguments</key><array><string>/usr/local/bin/cmdb-agent</string></array>
+  <!-- "nobody" has no rights and no login -->
+  <key>UserName</key><string>nobody</string>
+  <key>GroupName</key><string>nobody</string>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/var/db/cisotk-cmdb/agent.log</string>
+  <key>StandardErrorPath</key><string>/var/db/cisotk-cmdb/agent.log</string>
+</dict>
+</plist>

@@ -1,0 +1,11 @@
+[Unit]
+Description=CISOTK CMDB agent, every hour
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+# Not all machines at the same moment
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

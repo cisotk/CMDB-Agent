@@ -1,0 +1,2 @@
+{"SPHardwareDataType":[{"machine_name":"MacBook Pro","machine_model":"Mac15,3","chip_type":"Apple M3","serial_number":"C02ABCDEFG","platform_UUID":"11111111-2222-3333-4444-555555555555","physical_memory":"16 GB"}],
+"SPApplicationsDataType":[{"_name":"Safari","version":"18.2","path":"/Applications/Safari.app","obtained_from":"apple"},{"_name":"Slack","version":"4.41","path":"/Applications/Slack.app","obtained_from":"identified_developer"},{"_name":"Private","version":"1","path":"/Users/ana/Applications/Private.app"}]}

@@ -1,0 +1,12 @@
+Package: firefox
+Status: install ok installed
+Version: 133.0
+
+Package: libnss3
+Status: install ok installed
+Version: 2:3.98
+
+Package: old
+Status: deinstall ok config-files
+Version: 1
+

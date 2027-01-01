@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -17,13 +18,32 @@ import (
 )
 
 func TestLinux(t *testing.T) {
-	root = "testdata/linux"
+	root = t.TempDir()
 	defer func() { root = "/" }()
+	if err := os.CopyFS(root, os.DirFS("testdata/linux")); err != nil {
+		t.Fatal(err)
+	}
+	// Written here, not kept in testdata: Windows can't clone a path with ":".
+	disks := runtime.GOOS != "windows"
+	if disks {
+		disk := filepath.Join(root, "sys/dev/block/253:1")
+		if err := os.MkdirAll(filepath.Join(disk, "slaves/dm-0/dm"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(filepath.Join(disk, "dm"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for p, id := range map[string]string{"dm/uuid": "LVM-abc\n", "slaves/dm-0/dm/uuid": "CRYPT-LUKS2-def\n"} {
+			if err := os.WriteFile(filepath.Join(disk, p), []byte(id), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	f := readLinux()
 	if f.Hostname != "laptop-042" || f.Maker != "LENOVO" || f.Model != "ThinkPad X1 Carbon Gen 11 21HMCTO1WW" || f.Shape != "laptop" || f.Cores != 2 || f.Memory != 16000000<<10 || f.System != (System{ID: "ubuntu", Name: "Ubuntu 24.04.3 LTS", Version: "24.04"}) {
 		t.Errorf("%+v", f)
 	}
-	if f.Encrypted == nil || !*f.Encrypted {
+	if disks && (f.Encrypted == nil || !*f.Encrypted) {
 		t.Error("the disk stands on LUKS, under LVM")
 	}
 	if want := []Package{{Name: "firefox", Version: "133.0"}, {Name: "libnss3", Version: "2:3.98", Auto: true}}; !slices.Equal(f.Software, want) {
@@ -270,5 +290,21 @@ func TestThisMachine(t *testing.T) {
 	}
 	if f.print() != collect(Config{}).print() {
 		t.Error("the same machine gives two fingerprints")
+	}
+}
+
+// Every path must be one that Windows accepts, or nobody can clone there.
+func TestPaths(t *testing.T) {
+	err := filepath.WalkDir(".", func(p string, d os.DirEntry, err error) error {
+		if err == nil && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if strings.ContainsAny(d.Name(), `<>:"|?*\`) {
+			t.Errorf("Windows can't have a file named %s", p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

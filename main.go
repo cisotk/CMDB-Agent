@@ -19,8 +19,11 @@ func main() {
 	dir := flag.String("state", stateDir, "folder for the agent's own file")
 	show := flag.Bool("show", false, "print what would be sent, and send nothing")
 	about := flag.Bool("version", false, "print the version")
+	units := flag.Bool("height", false, "print the height in a rack, for the installer (Linux, root)")
 	flag.Parse()
 	switch {
+	case *units:
+		fmt.Println(rackUnits())
 	case *about:
 		fmt.Println(version)
 	case *show:

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -94,7 +95,9 @@ func read() Facts {
 		_ = syscall.RegCloseKey(h)
 	}
 	f.System.Arch = runtime.GOARCH
-	serial, chassis := smbios(firmware())
+	serial, chassis, height := smbios(firmware())
+	f.Height = height
+	f.Ports, f.Drives, f.Gateway = netCards(), disks(), router()
 	f.Serial, f.Shape = serial, shapeOf(chassis)
 	if f.System.ID == "windows-server" {
 		f.Shape = "server"
@@ -185,6 +188,83 @@ func disk() uint64 {
 		return 0
 	}
 	return total
+}
+
+var ipHelper = syscall.NewLazyDLL("iphlpapi.dll")
+
+func netCards() []Port {
+	get, free := ipHelper.NewProc("GetIfTable2"), ipHelper.NewProc("FreeMibTable")
+	if get.Find() != nil || free.Find() != nil {
+		return nil
+	}
+	var p *byte
+	if bad, _, _ := get.Call(uintptr(unsafe.Pointer(&p))); bad != 0 || p == nil {
+		return nil
+	}
+	defer free.Call(uintptr(unsafe.Pointer(p)))
+	n := *(*uint32)(unsafe.Pointer(p))
+	if n > 10000 {
+		return nil
+	}
+	return windowsPorts(unsafe.Slice(p, 8+int(n)*cardSize))
+}
+
+// router reads two lists that Windows already has. It asks nothing on the network.
+func router() string {
+	return windowsGateway(netTable("GetIpForwardTable"), netTable("GetIpNetTable"))
+}
+
+func netTable(name string) []byte {
+	ask := ipHelper.NewProc(name)
+	if ask.Find() != nil {
+		return nil
+	}
+	size := uint32(64 << 10)
+	for range 3 { // the list can grow between two questions
+		b := make([]byte, size)
+		bad, _, _ := ask.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(unsafe.Pointer(&size)), 0)
+		if bad == 0 {
+			return b
+		}
+		if bad != uintptr(syscall.ERROR_INSUFFICIENT_BUFFER) || size > 16<<20 {
+			return nil
+		}
+	}
+	return nil
+}
+
+// disks asks each disk for its name and size. It opens them without the right to
+// read or write: Windows then only answers questions about the disk itself.
+func disks() []Drive {
+	out := []Drive{}
+	for i := range 64 {
+		p, err := syscall.UTF16PtrFromString(`\\.\PhysicalDrive` + strconv.Itoa(i))
+		if err != nil {
+			break
+		}
+		h, err := syscall.CreateFile(p, 0, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE, nil, syscall.OPEN_EXISTING, 0, 0)
+		if err != nil {
+			continue
+		}
+		ask := func(code uint32, in []byte) []byte {
+			b, n := make([]byte, 4096), uint32(0)
+			var q *byte
+			if len(in) > 0 {
+				q = &in[0]
+			}
+			if syscall.DeviceIoControl(h, code, q, uint32(len(in)), &b[0], uint32(len(b)), &n, nil) != nil || int(n) > len(b) {
+				return nil
+			}
+			return b[:n]
+		}
+		const property, geometry = 0x2D1400, 0x700A0
+		// a question is the number of the property, then zeros
+		if d, ok := windowsDrive(ask(property, make([]byte, 12)), ask(geometry, nil), ask(property, append([]byte{7}, make([]byte, 11)...))); ok {
+			out = append(out, d)
+		}
+		_ = syscall.CloseHandle(h)
+	}
+	return out
 }
 
 func machineID() string { return get(`SOFTWARE\Microsoft\Cryptography`, "MachineGuid") }

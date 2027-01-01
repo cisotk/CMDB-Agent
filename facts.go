@@ -26,8 +26,27 @@ type Facts struct {
 	Addresses []string  `json:"addresses,omitempty"`
 	MACs      []string  `json:"macs,omitempty"`
 	Software  []Package `json:"software,omitempty"`
-	Owner     string    `json:"owner,omitempty"` // from the settings file, never guessed
-	Tags      []string  `json:"tags,omitempty"`  // same
+	Owner     string    `json:"owner,omitempty"`   // from the settings file, never guessed
+	Tags      []string  `json:"tags,omitempty"`    // same
+	Height    int       `json:"height,omitempty"`  // in a rack, in units
+	Gateway   string    `json:"gateway,omitempty"` // servers only: the card of their way out of the network
+	Ports     []Port    `json:"ports,omitempty"`
+	Drives    []Drive   `json:"drives,omitempty"`
+}
+
+// Port is a real network card, or one socket of it.
+type Port struct {
+	Name  string `json:"name"`
+	Speed int    `json:"speed,omitempty"` // Mb/s, of a cable that works
+	Up    bool   `json:"up,omitempty"`
+	MAC   string `json:"mac,omitempty"`
+}
+
+// Drive is a disk that stays in the computer. Never what is on it.
+type Drive struct {
+	Model string `json:"model,omitempty"`
+	Size  uint64 `json:"size,omitempty"` // bytes
+	Kind  string `json:"kind,omitempty"` // ssd, hdd, nvme
 }
 
 // System is the operating system.
@@ -55,12 +74,20 @@ func collect(c Config) Facts {
 	f.Serial = cmp.Or(cleanSerial(c.Serial), cleanSerial(f.Serial))
 	f.Owner, f.Tags = c.Owner, c.Tags
 	f.Addresses, f.MACs = readCards()
+	f.Height = cmp.Or(c.Height, f.Height)
+	if !f.server() {
+		// The way out of somebody's home says where they live. It stays there.
+		f.Height, f.Gateway = 0, ""
+	}
 	for _, p := range c.Off {
 		switch p {
 		case "software":
 			f.Software = nil
 		case "addresses":
-			f.Addresses, f.MACs = nil, nil
+			f.Addresses, f.MACs, f.Gateway = nil, nil, ""
+			for i := range f.Ports {
+				f.Ports[i].MAC = ""
+			}
 		case "serial":
 			f.Serial = ""
 		}
@@ -68,6 +95,11 @@ func collect(c Config) Facts {
 	slices.SortFunc(f.Software, func(a, b Package) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Version, b.Version)) })
 	f.Software = slices.Compact(f.Software)
 	return f
+}
+
+// server tells a server from somebody's computer. In doubt, it isn't one.
+func (f Facts) server() bool {
+	return f.Shape == "server" || f.Shape == "virtual" && f.System.ID != "windows" && f.System.ID != "macos"
 }
 
 // print is the fingerprint of the facts: the same facts give the same one.
